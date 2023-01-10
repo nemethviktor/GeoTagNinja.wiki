@@ -31,14 +31,15 @@ For each of the file extensions the user can control behaviour. Defaults are som
 
 See screenshot for the Custom Rules Tab below (the `Greater London` logic isn't part of the default setup but I included it so stuff makes a little more sense hopefully)
 
-![image](https://user-images.githubusercontent.com/58767235/211141378-9b53ccc8-c6a5-4c1d-a4c2-a912ddc6da48.png)
+![image](https://user-images.githubusercontent.com/58767235/211675110-ba55059f-d44c-4e2a-bfc1-ac9f8dc12b7e.png)
 
-Custom Rules are, as the note says an advanced feature and is very much experimental and is available 20230107 onwards (possibly in the `development` tree only for the time being). I'd generally advise against using them as they incur a performance hit. Nonetheless the _current_ logic is that any rules only affect non-predetermined layout countries. That particular logic is [explained here](https://github.com/nemethviktor/GeoTagNinja/issues/38#issuecomment-1356844255).
+Custom Rules are, as the note says an advanced feature and is very much experimental and is available 20230107 onwards (possibly in the `development` tree only for the time being). I'd generally advise against using them as they incur a performance hit. As for what counts as a "predetermined" country have a read at [this post](https://github.com/nemethviktor/GeoTagNinja/issues/38#issuecomment-1356844255). The TLDR is that you likely want to have that setting `unchecked` (which is the default).
 
-The usage is that every dropdown must have a value as well as the textbox in the middle (which is `Greater London` on the screenshot). In addition if you pick "Custom" for "becomes" then the "Custom Outcome" must also have a value else it will be discarded.
+The usage is that every dropdown must have a value as well as the textbox in the middle (which is `Greater London` on the screenshot). In addition if you pick `Custom` for `becomes` then the `Custom Outcome` must also have a value else it will be discarded.
 
 In this particular case the user is expected not to be a derp. If you set something like `Contains` and then a single letter or something, that will apply as so. Keep it sensible therefore. 
-Settings are _per country_ and _per "then"_ (that is, City/State/Sub_location) - refer to the screenshot. Rows are processed (I _think_, but not 100% sure as it's using an `Enumerable` and it says a lot of my lack of knowledge that I don't know what flow that uses) in order so the latter rows overwrite the prior ones. So if I had a third row that would also refer to `City` it'd overwrite the one in row 1. In the future there may be a logic change to apply a "stop processing further rules", which may or may not be compulsory. Unsure atm. 
+Settings are _per country_ and _per "then"_ (that is, City/State/Sub_location) - refer to the screenshot. Rows are processed (I _think_, but not 100% sure as it's using an `IEnumerable` and it says a lot of my lack of knowledge that I don't know what flow that uses) in order so the latter rows overwrite the prior ones. The `checkbox` about "stop processing rules" controls this function. Referring to the screenshot, if there was a hypothetical third row, which would be the same as the second row except say `Becomes` = `Custom` and then `Custom Outcome` = `Derp` then:
+- if the "stop processing rules" is `checked` then the actual result in an image tag would be say "Blackwall" (that's an actual sub_location within London, a real one, that would be otherwise stored in `ToponymName`) because a rule has been met and further identical combinations are ignored.
+- if the above `checkbox` is `unchecked` then however the output would be `Derp` - because rule processing would continue indefinitely.
 
 One thing to note here is that it's extremely unlikely that I'd add more advanced features to Custom Rules (say an AND/OR logic) because it becomes very complicated very quickly.
-
