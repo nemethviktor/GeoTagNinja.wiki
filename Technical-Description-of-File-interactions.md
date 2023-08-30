@@ -1,4 +1,3 @@
-
 First off, welcome to the Wiki - it's heavily under construction and this particular page is an initial placeholder for a semi-technical explanation of what the code does in a hybrid of laymen terms and technical.
 
 ## Where does the information come from?
@@ -34,6 +33,8 @@ Also for example there is also no actual Tag for "Coordinates". Instead there ar
 `exif:GPSLongitude`
 `GPSLongitudeRef`
 `exif:GPSLongitudeRef`
+`XMP:GPSLatitude` (no `ref`in XMP)
+`XMP:GPSLongitude` (no `ref`in XMP)
 
 There is also no "TimeZone" but there _is_ `EXIF:OffsetTimeOriginal` and `EXIF:OffsetTime`, which are just string values of say `+01:00`, and then there is no way to establish without using an extra layer of complication using Coordinates (technically a combination of the 8 tags above) + `TakenDate` (really, 2 tags for that too) + an API service to find what _actual_ time zone that belongs to and then calling a built-in Windows service to find if at the given time above whether the location was in DST or not. Joy. There is also no "time shift" and a bunch of other things.
 
@@ -47,22 +48,18 @@ To add insult to injury the formats are not necessarily standardised either. Dep
 
 Here comes the fun part. This a bit techier. Out of pure laziness I'll call the main ListView (`lvw_FileList`) "grid" (that's only 4 characters). 
 
-The grid has a bunch of columns, at the time of writing this that is about 34 columns or so. In C# .NET WinForms (the GUI/language this whole thing is written in), a `ListView` has an `Item.Text` and a number of `Subitem`s, the prior being the first column and is compulsory, the latter being the rest of columns and technically are optional. `ListView Columns` can have a `ColumnHeader `that can/should/need to be programmatically named and in GTN they always start with "`clh_`". In fact every object starts with "`xxx_`" and the ones that relate to Tags always have the logic of "`xxx_TagName`". The list of Tags we want are stored in the XLSM file `ExtraFiles\objectMapping.xlsm` - this has two relevant sheets, one for "tags in" and the other for "tags out". Both are collations of human-to-code mappings as per above (ie for `objectName = ExposureTime` it will map to `objectTagName_In = EXIF:ExposureTime` and `objectTagName_In = XMP:ExposureTime` and those will have a `valuePriorityOrder` assigned to them.) [the Excel macro just creates an SQLite file GTN will consume].  The reasoning behind the priority separation is hinted at above.
+The grid has a bunch of columns, at the time of writing this that is about 34 columns or so. In C# .NET WinForms (the GUI/language this whole thing is written in), a `ListView` has an `Item.Text` and a number of `Subitem`s, the prior being the first column and is compulsory, the latter being the rest of columns and technically are optional. `ListView Columns` can have a `ColumnHeader `that can/should/need to be programmatically named and in GTN they always start with "`clh_`". In fact every object starts with "`xxx_`" and the ones that relate to Tags always have the logic of "`xxx_TagName`".
+There used to be a number of Excel files for the mappings between Tags and column names but this logic has now been rewritten in code. For the more interested ones look into the `SourcesAndAttributes.cs` file in the `Model` folder.
 
 #### When GTN runs it does two things to "fill the grid". 
 
 First it parses the folder for its generic contents, it basically just lists the files and subfolders. Technically this adds `Item`s to the grid (with empty `Subitem`s).
 
-Then it uses exifTool to extract the ~70 tags that map to the ~35 columns. In technical terms what happens is that as of 20221202's version `ExifGetExifFromFolder(string folderNameToUse)` fires off a command that will instruct exifTool to take all the files in a given folder and shove all the 70 tags per file into one big CSV. Due to the nature of Windows's `cmd` (and its inherent inability to handle non-standard-Latin characters) this technically goes through a so-called arguments-file (both of which sit in `ApplicationData\GeoTagNinja` until they get deleted) then the CSV gets parsed into a `DataTable`. 
-
+The details of how this goes precisely have changed quite significantly over time. Currently, since Jan 2023 the app parses the files into `DirectoryElement` classes (where each file is a `DE`), which have placeholders for Tags (called `ElementAttribute`s in the code), as well as versions of data and the data itself (i.e. "Original" or "Edited" but they are called other things in code.).
+Data on the way in is parsed from the files into these `DE`s and then whatever modifications take place to the data get stored internally until written back.
 There is an added level of complexity here because certain (but not all) files may have an extra `xmp` sidecar file attached to them, which may contain extra and/or contradictory information and that needs to be added as well.
-
-The `dtFileExifTable` contains information at the "extended" tag (`objectTagName_In`) level, such as `EXIF:ExposureTime` and `XMP:ExposureTime`. For each file and tag the `ExifGetStandardisedDataPointFromExif(DataTable dtFileExif,string dataPoint)` fires, which basically converts the extended tag info into consumable tag (`objectName`) info. It loops through the various tags and either takes them at face value according to `valuePriorityOrder` or makes some modifications to them (see comments above for things like fractions and decimals and whatnots). For non-existing tags (such as `Coordinates`) that value gets created on the fly. 
-
-Strictly speaking `ExifGetStandardisedDataPointFromExif` will call `ExifGetRawDataPointFromExif` that does the mapping-extraction and takes the `string` value of the first non-null value in the `dtFileExif` for the given `dataPoint` according to `valuePriorityOrder`) and return that `string` to `ExifGetStandardisedDataPointFromExif` to doits magic.
-
-One this is all done the code will push data back into the grid with the logic that the Column `clh_xxx` will take its value from `objectName`, i.e. `clh_FocalLengthIn35mmFormat` will get the value from the converted `objectName` of `FocalLengthIn35mmFormat`). 
+The code in `Model\TagsToModelValueTransformations.cs`  handles the transformation itself (e.g. deals with standardising data for the app, such as `FocalLengthIn35mmFormat` [see above]). Changes then get reflected onto the grid.
 
 ## Saving Data
 
-Saving data to the media works in a reverse logic to the above and so I won't detail it. The code takes values that are stored in a particular `DataTable` (`DtFileDataToWriteStage3ReadyToWrite`) and yet again uses exifTool (in what's pretty much a reverse of the "read" logic) to write the files. 
+Saving data to the media works in a reverse logic to the above and so I won't detail it. Stuff in each `DE` that has data with version `Stage3ReadyToWrite` gets sent to to the files.
