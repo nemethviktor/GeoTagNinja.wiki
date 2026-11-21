@@ -1,65 +1,58 @@
-First off, welcome to the Wiki - it's heavily under construction and this particular page is an initial placeholder for a semi-technical explanation of what the code does in a hybrid of laymen terms and technical.
+# Technical Description of File interactions
 
-## Where does the information come from?
+How GeoTagNinja reads and writes metadata, in semi-technical terms. For contributors, the repository's `architecture-values.md`, `development-notes.md` and `project-layout.md` go deeper.
 
-As to what EXIF is, that's generally detailed [on Wikipedia](https://en.wikipedia.org/wiki/Exif). A TLDR of it is that media files hold various metadata, such as when the image was taken, what sort of device took it (say iPhone 14 or Nikon D5) and a myriad of other potential bits and bobs - this is stored in EXIF. EXIF has evolved over time and is a very flexible thing. Manufacturers can and do include their own tags, many of which are not standard. 
+## Where the data lives
 
-With regards to GTN, we use Phil Harvey's [exifTool](https://exiftool.org) to do the actual interaction with files, extraction and saving. 
+Media files carry metadata in several blocks: **EXIF**, **IPTC**, **XMP**, and (for some formats) **QuickTime** atoms. ExifTool also offers **Composite** tags, calculated from others. The same fact (a caption, a lens, a place name) can sit in more than one block, and the blocks can disagree, especially after Adobe software has touched the file. Some things have no single tag: coordinates span several GPS tags, and a time zone has no tag at all, only an offset such as `+01:00`.
 
-## How Tags work (?)
+GTN uses Phil Harvey's [ExifTool](https://exiftool.org/) for all of it. The app ships ExifTool 13.x as a zip and unpacks it into `%APPDATA%\GeoTagNinja` on first start (or when the installed copy is older). A newer copy installed by the online update is never downgraded. ExifTool 13 is needed for paths of 260 characters or more.
 
-Continuing from the last bit of logic, the reason why we use exifTool is because it's up-to-date and is being constantly developed. EXIF itself is a complicated bit of clusterf..k and as oftentimes is the case, human logic doesn't line up with code logic. EXIF generally has Tags that don't mean the same thing as what people would think of as tag. Generally speaking there are four main types/categories of Tags:
-- EXIF
-- IPTC
-- XMP
-- Composite
+## Reading
 
-XMP was mostly introduced and are used by Adobe, which, while a is a common thing for photographers and workflows, it also introduces the problem that if a software isn't reading from the other possible places, or isn't writing to them then metadata within a file can become out of sync. See below.
+1. Selecting a folder creates one `DirectoryElement` per file. A long-running ExifTool process (`-stay_open`) does the reads, so there is no start-up cost per file. Large folders stream in, with progress on the status bar and taskbar; `Esc` cancels.
+2. ExifTool is asked for the tags GTN knows about (`-G -args -struct`, with the tag list in `SourcesAndAttributes`). Lists such as keywords come back as `[a,b,c]` and are split correctly, so a keyword containing a comma stays one keyword.
+3. Raw tag strings pass through one parser, then a per-attribute clean-up (`TagsToModelValueTransformations`), then a typed parse. The result is a typed value (date, number, text, keyword list), not text. Text only appears again at the edges: on screen, on the clipboard, or in an ExifTool argument, each formatted for its purpose. Numbers are always rendered with `.` as the decimal separator, whatever your regional settings.
+4. Optional `.xmp` sidecars are read too and merged. **When a sidecar and the RAW file disagree, the sidecar wins**, because a difference should only exist when the user chose not to overwrite the RAW.
+5. GPX/KML track files are read by the same parser (ExifTool turns the track into a sidecar-like table first), so a coordinate means the same whether it came from a photo or a track.
+6. Altitude is held in your display unit (feet if you chose imperial) and is converted back to metres on write. A `GPSAltitude` from GeoNames is metres.
+7. Video files (if enabled) are read the same way. A video's dates come from QuickTime tags: `CreateDate` is UTC, while `CreationDate` is local wall-clock time.
 
-From a user perspective these are just added levels of complications. Also there are things we people see but there are no tags for it.
-For example "Lens" (as in say Nikon 70-200/2.8) could possibly appear in one or more of the following list:
-`EXIF:LensModel`
-`XMP:LensInfo`
-`Composite:Lens`
+## Edits are staged, not written
 
-The order of appearance is also important. Certain software will read/write to one but not necessarily the other of these, which is stupid, but we're all stuck on this crazy planet after all.
+Each attribute can hold up to four versions, newest first:
 
-Also for example there is also no actual Tag for "Coordinates". Instead there are a number of tags for 
-`GPSLatitude`
-`exif:GPSLatitude`
-`GPSLatitudeRef`
-`exif:GPSLatitudeRef`
-`GPSLongitude`
-`exif:GPSLongitude`
-`GPSLongitudeRef`
-`exif:GPSLongitudeRef`
-`XMP:GPSLatitude` (no `ref`in XMP)
-`XMP:GPSLongitude` (no `ref`in XMP)
+| Version | Meaning |
+| --- | --- |
+| `Stage3ReadyToWrite` | queued to be written to the file |
+| `Stage2EditFormReadyToSaveAndMoveToWriteQueue` | accepted by the edit form |
+| `Stage1EditFormIntraTabTransferQueue` | an edit in progress in the form |
+| `Original` | what was read from the file |
 
-There is also no "TimeZone" but there _is_ `EXIF:OffsetTimeOriginal` and `EXIF:OffsetTime`, which are just string values of say `+01:00`, and then there is no way to establish without using an extra layer of complication using Coordinates (technically a combination of the 8 tags above) + `TakenDate` (really, 2 tags for that too) + an API service to find what _actual_ time zone that belongs to and then calling a built-in Windows service to find if at the given time above whether the location was in DST or not. Joy. There is also no "time shift" and a bunch of other things.
+The value you see is the newest version that exists. Files with pending edits show in red. Nothing touches the disk until you save (`Ctrl+S`, the save button, or by confirming when you change folder). An attribute can also be marked for deletion, which removes the tag on the next write and shows as blank straight away.
 
-So jumping back a few hoops, the reason why exifTool is used is because on top of everything else these various tags reside in files in places that I personally wouldn't want to dig out because I probably wouldn't know where to start. From what I gather there are literally tens of thousands of various possibilities for different manufacturers and models and there is no point in reinventing the wheel. ExifTool basically does that part of the job for us. If anyone is interested, read the [exifTool Tags list](https://exiftool.org/TagNames/index.html) or just find and read their lengthy documentation.
+## Writing
 
-## Formats are non-standard
+Saving runs the `Stage3ReadyToWrite` values back through the reverse of the read, formatted for ExifTool, one `exiftool` run per batch of files.
 
-To add insult to injury the formats are not necessarily standardised either. Depending on the camera manufacturer values can be pretty random. E.g. 35mm equivalent length (`FocalLengthIn35mmFormat`) - which technically could sit in any of `EXIF:FocalLengthIn35mmFormat`, `XMP:FocalLengthIn35mmFormat`, `Composite:FocalLength35efl` - could be just a number (`81.7`) or with text (`81.7mm`) or `51.0 mm (35 mm equivalent: 81.7 mm)`. Similarly some of the fractional values such as Exposure Time (`EXIF:ExposureTime`, `XMP:ExposureTime`) could be represented as a decimal (`0.5`) or fraction (`1/2`) with or without `sec` added to it, and so on. FML, right?
+- **Blank values** are written as empty (deleting the tag). The `-` shown for blanks in the app is never written.
+- **Keyword lists** are written as one `-Tag=item` argument per keyword, to both `IPTC:Keywords` and `XMP-dc:Subject`. An empty list deletes both.
+- **Text fields** on `Edit File(s)` (caption, headline, copyright and so on) go to IPTC and XMP, and to EXIF where an equivalent tag exists. IPTC has length limits (for example 64 characters for `Object Name`, 2000 for the caption); ExifTool truncates the IPTC copy with a warning. The XMP copy is complete, and GTN reads XMP first.
+- **Location keywords** follow the location when `Keep keywords in step with the location` is on (see [Settings](Settings-&-Custom-Rules#keywords-and-the-location)).
+- **Per-extension options** decide whether the image itself is written, whether an `.xmp` sidecar is written, and whether the file's own date is reset to the create date. For RAW files with `Process the Image File itself` off, only the sidecar is written. `Rating` is always sent back to a RAW file that is saved, because some cameras write `Rating=0` and Adobe Bridge then ignores the XMP rating.
+- **Backups**: ExifTool leaves an `xxx_original` copy next to each file unless `Do NOT Make a xxx_original Backup` is ticked.
+- **Modified date**: with `Do Not Change File's Modified Date When Saving`, ExifTool runs with `-P` so the file's modified date is kept.
+- **Time offset only**: XMP has no `OffsetTime` tag, so changing only the offset gives a "nothing has changed" warning for the sidecar.
+- **Videos** can have location and XMP descriptive details written; dates cannot be written yet and are skipped with a message while the rest of the save carries on.
+- **Retries**: files ExifTool reports as not found are retried.
 
-## What the GTN Code does
+## Other files GTN keeps
 
-Here comes the fun part. This a bit techier. Out of pure laziness I'll call the main ListView (`lvw_FileList`) "grid" (that's only 4 characters). 
+All in `%APPDATA%\GeoTagNinja` unless noted:
 
-The grid has a bunch of columns, at the time of writing this that is about 34 columns or so. In C# .NET WinForms (the GUI/language this whole thing is written in), a `ListView` has an `Item.Text` and a number of `Subitem`s, the prior being the first column and is compulsory, the latter being the rest of columns and technically are optional. `ListView Columns` can have a `ColumnHeader `that can/should/need to be programmatically named and in GTN they always start with "`clh_`". In fact every object starts with "`xxx_`" and the ones that relate to Tags always have the logic of "`xxx_TagName`".
-There used to be a number of Excel files for the mappings between Tags and column names but this logic has now been rewritten in code. For the more interested ones look into the `SourcesAndAttributes.cs` file in the `Model` folder.
-
-#### When GTN runs it does two things to "fill the grid". 
-
-First it parses the folder for its generic contents, it basically just lists the files and subfolders. Technically this adds `Item`s to the grid (with empty `Subitem`s).
-
-The details of how this goes precisely have changed quite significantly over time. Currently, since Jan 2023 the app parses the files into `DirectoryElement` classes (where each file is a `DE`), which have placeholders for Tags (called `ElementAttribute`s in the code), as well as versions of data and the data itself (i.e. "Original" or "Edited" but they are called other things in code.).
-Data on the way in is parsed from the files into these `DE`s and then whatever modifications take place to the data get stored internally until written back.
-There is an added level of complexity here because certain (but not all) files may have an extra `xmp` sidecar file attached to them, which may contain extra and/or contradictory information and that needs to be added as well.
-The code in `Model\TagsToModelValueTransformations.cs`  handles the transformation itself (e.g. deals with standardising data for the app, such as `FocalLengthIn35mmFormat` [see above]). Changes then get reflected onto the grid.
-
-## Saving Data
-
-Saving data to the media works in a reverse logic to the above and so I won't detail it. Stuff in each `DE` that has data with version `Stage3ReadyToWrite` gets sent to to the files.
+| File | Contents |
+| --- | --- |
+| `database.sqlite` | Settings, custom rules, custom city logic, favourites, favourite folders, templates, field history and Batch Rename presets |
+| `thumbnailcache.sqlite` | Cached thumbnails (safe to delete) |
+| `logfile.txt` | The log, useful for bug reports |
+| `exiftool.exe` and `exiftool_files\` | The unpacked ExifTool |
