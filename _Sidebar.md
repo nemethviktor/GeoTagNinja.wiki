@@ -1,0 +1,5 @@
+- [Home](Home)
+- [Settings & Custom Rules](Settings-&-Custom-Rules)
+- [Technical Description of File interactions](Technical-Description-of-File-interactions)
+- [Keyboard Shortcuts](Keyboard-Shortcuts)
+- [Troubleshooting](Troubleshooting)
