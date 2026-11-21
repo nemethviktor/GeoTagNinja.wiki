@@ -1,45 +1,88 @@
-## Application Settings
+# Settings & Custom Rules
 
-### Settings Tab
+Open `Settings` > `Settings`. Changed controls turn bold until you press `OK`. `Import` / `Export` back up your settings, custom rules, favourites, `Edit File(s)` templates and field history, and Batch Rename presets (window layout is deliberately left out). `Reset to Defaults` restores the defaults.
 
-See screenshot for the Settings Tab below
+Settings are kept in `database.sqlite` in `%APPDATA%\GeoTagNinja`.
 
-![image](https://user-images.githubusercontent.com/58767235/211140179-f0a279a0-8815-4e82-a753-af488d09ddda.png)
+The form has these tabs: `Application`, `GeoNames Settings`, `File Options`, `Custom Rules` and `Custom City Assignment Logic`.
 
-* **Startup Folder**: The folder in which the app should start. When new-install the default is "Pictures"
-* **ARCGIS API Key**: As it says on the tin. There's a link in the Form to get one, it's free. This is needed if you want to use the Search function.
-* **GeoNames Username & Password**: Again as it says on the tin.  Follow the link on the Form to get one. For the `TextBox` itself _do not_ use your email address but just the username. I've been told that by default the API usage is disabled for (some?) new accounts. In that case you have to activate the free web service ---> After registering and clicking the link in the activation email, you still need to activate your account for using web services. To do so, go to your "Manage Account" page [ [http://www.geonames.org/manageaccount](http://www.geonames.org/manageaccount) ] make sure your email shows up correctly. From here, click the "Free Webservice" activation link.
-* **Language**: Pick your language and restart the app. Translations are kept in CSV files and the coding logic is that if a particular string does not exist in a particular language then the fallback is English - so you may see some English stuff even if you pick a different language.
-* **Set map to 0/0**: Default is `off` -> when turned `on` the map will reset to the coordinates (0,0) when the user clicks on a file w/o coordinates. Generally not recommended. 
-* **Remove TZ when removing geodata**: the app has a "remove geodata" function, amongst others. TimeZone Offset can be removed as part of this process or the user can choose to keep that information.
-* **Show "this many" / "in the radius"**: these control the number of options a user is presented when pulling toponymy data. Generally the logic is that the app runs a search in ~10km radius from the given coordinates and if finds nothing then does another one in ~300kms but this setting overrides that logic. As for the "how many" if you default to `1` then you won't be presented with a set of nearby options, otherwise you will.
-* **Replace blanks**: this was a user-request. The idea here is that empty/blank/null values can be replaced with a user-defined string if needed as it's useful for some workflows to be able to tag blanks.
+## Application and GeoNames
 
-### File Options Tab
+| Setting | What it does |
+| --- | --- |
+| Startup folder | The folder the app opens in (new installs: Pictures). There is also an option to reopen the last used folder. |
+| GeoNames user name | Needed for place names, altitude and the map search's first stage. Only the user name is used, never the e-mail. It is masked; tick `Show Username` to see it. The free web service must be activated on the GeoNames account. |
+| Language | Needs a restart. Strings missing from a translation fall back to English. Until you choose a language, GTN follows your Windows display language if it is at least 80% translated, otherwise English. |
+| Try to use the GeoNames language setting | Part of the `GeoNames Language Settings` group; check the in-app wording, as this page does not describe it in detail. |
+| Show this many toponym options / in the radius [km] | How many place-name choices are offered. GTN searches a small radius first, then a larger one. Setting the count to 1 skips the list of choices. |
+| Only display API data filtered to "Populated places" (`fcode=PPL`) | Not recommended; it narrows what GeoNames returns. |
+| Do Not Download Altitude Values from API | `Get from Web` then leaves altitude alone. |
+| Use Imperial (Feet) for Altitude | Altitude is shown and typed in feet. Files always store metres; GTN converts on read and on write. |
+| Replace blank City, State, Sublocation values with: | Fills empty values with the text you give (handy for spotting blanks in other tools). |
+| Set Map to 0/0 if no GeoData | Off by default. Moves the map to 0/0 when the selected file has no coordinates. Usually not recommended. |
+| Always Re-centre map / Retain map zoom level between clicks | Map behaviour. |
+| The "Remove Geodata" function also removes TimeZone Offset | Off by default. |
+| Keep keywords in step with the location | On by default. See [below](#keywords-and-the-location). |
+| Do Not Change File's Modified Date When Saving | Off by default. Uses ExifTool's `-P`, so a photo keeps the date it had instead of the date of the save. Not applied to an extension that has `Reset Image File DateTime to CreateDate` ticked. |
+| Use Dark Mode / map colour mode | Dark UI and a pale dark map. New users follow Windows' app mode. |
+| Check for pre-release updates | Include betas in update checks. |
+| After an update, show what has changed | On by default. |
+| Show video files (experimental) | See [Video files](#video-files-experimental). |
+| Path to ffmpeg | Optional; only for video thumbnails. |
 
-See screenshot for the File Options Tab below
+## File Options
 
-![image](https://user-images.githubusercontent.com/58767235/211141134-e2a65548-6c00-46e7-847a-55d5ad1f0433.png)
+These are set **per file extension**, with separate defaults for RAW and non-RAW files.
 
-For each of the file extensions the user can control behaviour. Defaults are somewhat different for RAW-types and non-RAW-types (say JPGs amongst others)
-* **Process the image itself**: this is whether to change the image file or not - the logic is that for RAW files there is an option to save data into XMP sidecar files (see below). If the `process the image` is disabled then the RAW file itself won't be modified but the XMP only (assuming that setting is on. If both are off an error message will fire upon trying to save).
-* **Reset Image Date to Create DT**: whether to change the file date to match the Create DateTime tag of the exif info.
-* **Add/overwrite XMP**: this is mostly used in Adobe workflows but defaults to `on` for RAW files.
-* **Do Not Make Backups**: exiftool can back up the modified files - when this is enabled, saving data will overwrite the original files.
+| Setting | What it does |
+| --- | --- |
+| Process the Image File itself | Write the metadata into the image. Untick it for RAW files to leave the RAW untouched and write only the `.xmp` sidecar. |
+| Add/Overwrite Sidecar XMP | Write an `.xmp` sidecar next to the file (mainly for Adobe workflows; on by default for RAW). |
+| Reset Image File DateTime to CreateDate | Sets the file's own date to the EXIF create date. On by default for RAW. |
+| Do NOT Make a `xxx_original` Backup | Saves overwrite without ExifTool's `_original` backup copy. |
 
-### Custom Rules Tab
+If neither the image nor the sidecar is to be written, saving shows an error. See [file interactions](Technical-Description-of-File-interactions) for how RAW and XMP data interact.
 
-See screenshot for the Custom Rules Tab below (the `Greater London` logic isn't part of the default setup but I included it so stuff makes a little more sense hopefully)
+## Custom Rules
 
-![image](https://user-images.githubusercontent.com/58767235/211675110-ba55059f-d44c-4e2a-bfc1-ac9f8dc12b7e.png)
+GeoNames does not return a "City". It returns `AdminName1` to `AdminName4` and a `ToponymName`, and countries use those levels differently. GTN therefore decides, per country, which one becomes the **City**, **State** and **Sublocation**.
 
-Custom Rules are, as the note says an advanced feature and is very much experimental and is available 20230107 onwards (possibly in the `development` tree only for the time being). I'd generally advise against using them as they incur a performance hit. As for what counts as a "predetermined" country have a read at [this post](https://github.com/nemethviktor/GeoTagNinja/issues/38#issuecomment-1356844255). The TLDR is that you likely want to have that setting `unchecked` (which is the default).
+### Built-in logic (`Custom City Assignment Logic` tab)
 
-The usage is that every dropdown must have a value as well as the textbox in the middle (which is `Greater London` on the screenshot). In addition if you pick `Custom` for `becomes` then the `Custom Outcome` must also have a value else it will be discarded.
+Each country has one entry saying which level is the city: `AdminName1`, `AdminName2`, `AdminName3`, `AdminName4`, or `Undefined`. The defaults are:
 
-In this particular case the user is expected not to be a derp. If you set something like `Contains` and then a single letter or something, that will apply as so. Keep it sensible therefore. 
-Settings are _per country_ and _per "then"_ (that is, City/State/Sub_location) - refer to the screenshot. Rows are processed (I _think_, but not 100% sure as it's using an `IEnumerable` and it says a lot of my lack of knowledge that I don't know what flow that uses) in order so the latter rows overwrite the prior ones. The `checkbox` about "stop processing rules" controls this function. Referring to the screenshot, if there was a hypothetical third row, which would be the same as the second row except say `Becomes` = `Custom` and then `Custom Outcome` = `Derp` then:
-- if the "stop processing rules" is `checked` then the actual result in an image tag would be say "Blackwall" (that's an actual sub_location within London, a real one, that would be otherwise stored in `ToponymName`) because a rule has been met and further identical combinations are ignored.
-- if the above `checkbox` is `unchecked` then however the output would be `Derp` - because rule processing would continue indefinitely.
+- `AdminName1`: LIE, SMR, MNE, MKD, MLT, SVN
+- `AdminName2`: ALA, BRA, COL, CUB, CYP, DNK, FRO, GTM, HND, HRV, ISL, LUX, LVA, NIC, NLD, NOR, PRI, PRT, ROU, SWE
+- `AdminName3`: AUT, CHE, CHL, CZE, EST, ESP, FIN, GRC, ITA, PAN, PER, POL, SRB, SVK, USA, ZAF
+- `AdminName4`: BEL, DEU, FRA, GUF, GLP, MTQ
+- everything else: `Undefined`
 
-One thing to note here is that it's extremely unlikely that I'd add more advanced features to Custom Rules (say an AND/OR logic) because it becomes very complicated very quickly.
+For a country with an assigned level, the City is that `AdminName`, the Sublocation is the `ToponymName` (blank if it equals the city) and the State is `AdminName1` (for the `AdminName1` countries the State is blank). For `Undefined` countries the City is the `ToponymName`, the State is `AdminName1` and the Sublocation is blank. You can change any entry or reset them all.
+
+### Your own rules (`Custom Rules` tab)
+
+A rule says: *for this country, if this GeoNames field `Is` / `Contains` / `StartsWith` / `EndsWith` this text, then set this target (`State`, `City` or `Sublocation`) to this outcome.* Matching ignores upper/lower case.
+
+- Fields you can test: `AdminName1` to `AdminName4`, `ToponymName`. A field GeoNames left empty is never matched.
+- Outcomes: one of those fields, `Null (empty)`, or `Custom` with a text of your own.
+- Every drop-down and the text box in the middle need a value; a `Custom` outcome also needs its text. A row with outcome `Custom` and no text is deleted when you save.
+- Rules run in the order listed, so a later rule overwrites an earlier one that set the same target.
+- By default the rules apply only to countries without a built-in assignment (`Undefined`). Tick `Include "Predetermined" countries` to apply them on top of the built-in logic too.
+- `Stop processing rules after first Country+Target match`: when ticked, once a rule has set a target (`State`, `City` or `Sublocation`) later rules for that same target are skipped, so the first match wins. When unticked, later rules can override it.
+- If no rule has set a target, the value from the built-in logic is used (State = `AdminName1`, City = `ToponymName`, Sublocation = blank).
+- There is no AND/OR logic and none is planned; it would get complicated quickly.
+
+Custom rules are applied whenever GTN turns a GeoNames answer into City/State/Sublocation (`Get from Web` in the main window, `Edit File(s)` and `Manage Favourites`). They are part of `Import` / `Export`.
+
+Illustrative examples (the field values are made up; check what GeoNames returns for your place):
+
+- Replace a sublocation with your own text: country `GBR`, field `ToponymName`, `Is`, `Some Long Locality Name`, target `Sublocation`, outcome `Custom`, text `Locality`.
+- Use a different level as the state: country `GBR`, field `AdminName2`, `Contains`, `shire`, target `State`, outcome `AdminName2`.
+
+## Keywords and the location
+
+Keywords added by Adobe Bridge and similar tools carry no marker saying which are place names, so GTN only touches keywords it can be sure of. With `Keep keywords in step with the location` on, saving a changed or removed location replaces keywords that are *exactly* the photo's old country (also its code and other spellings), state, city or sublocation, plus its `geo:lat=` / `geo:lon=` keywords, with ones for the new location. `Remove all location data` removes them. In `Edit File(s)` the keyword list updates as soon as you leave a location field, so you can correct it before saving. With the setting off, nothing in the keywords follows the location. Keywords you edit by hand are written to both `IPTC:Keywords` and `XMP-dc:Subject`, one entry per keyword (a keyword with a comma stays one keyword).
+
+## Video files (experimental)
+
+`Show video files (experimental)` is off by default. When on, MP4, MOV and similar clips are listed after you reopen the folder, with the location and dates they carry. A video's location and descriptive details (title, caption, keywords, place names, rating, written as XMP, which not every player shows) can be saved and its location removed. Dates cannot be written to a video yet: a date change is skipped with a message and the other files in the same save are written normally. Thumbnails and previews use Windows' own thumbnail; set `Path to ffmpeg` (the file or its folder) to cover every codec, including HEVC from phones. The box is red if nothing is there.
